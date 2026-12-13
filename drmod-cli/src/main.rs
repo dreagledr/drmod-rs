@@ -426,7 +426,7 @@ fn export(rest: &[String]) -> Result<(), String> {
         .map(|(index, frame)| drmod_script::record::RecordFrame {
             frame_index: index as u32,
             input: frame.input.into_unit(),
-            ripper: false,
+            ripper: frame.ripper_pressed,
             keybind_down: frame.keybind_down_bits,
             keybind_pressed: frame.keybind_pressed_bits,
             pos: frame.pos,
@@ -729,6 +729,10 @@ struct LogFrame {
     keybind_down_bits: u32,
     #[serde(default)]
     keybind_pressed_bits: u32,
+    /// The frame's ripper edge by either path (keybind 11 or the console L3+R3 combo). Mods
+    /// older than the field don't send it: the combo still reaches `record::decode` as bits.
+    #[serde(default)]
+    ripper_pressed: bool,
     #[serde(default)]
     pos: [f32; 3],
     input: LogInput,
@@ -738,6 +742,10 @@ struct LogFrame {
 #[derive(Deserialize)]
 struct LogInput {
     down_bits: u32,
+    /// The press edges of the frame. `down_bits` alone cannot rebuild the L3+R3 ripper combo:
+    /// the game reads one stick held and the other just pressed.
+    #[serde(default)]
+    pressed_bits: u32,
     left_stick: [f32; 2],
     right_stick: [f32; 2],
 }
@@ -746,6 +754,7 @@ impl LogInput {
     fn into_unit(self) -> InputUnit {
         InputUnit {
             buttons_down: self.down_bits,
+            buttons_pressed: self.pressed_bits,
             left_stick: self.left_stick,
             right_stick: self.right_stick,
             ..Default::default()

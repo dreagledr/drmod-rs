@@ -203,7 +203,9 @@ bit   = 1 << (code & 31)
 
 Ripper и blade mode **не идут через `InputUnit`** — они активируются в `handleActions` через keybind-проверки, читающие сырой ввод напрямую из DirectInput (`GetDeviceState`). Поэтому override `InputUnit` их не воспроизводит.
 
-- **Ripper** (toggle, клавиша R / L3+R3) — условие: `canActivateRipperMode() && isKeybindPressed(KEYBIND_RIPPERMODE=11)` (call site `enableRipperMode` 0x785190 → RVA 0x8106BD).
+- **Ripper** (toggle, клавиша R / L3+R3) — два пути в одном `handleActions`:
+  - **keybind**: `canActivateRipperMode() && isKeybindPressed(KEYBIND_RIPPERMODE=11)` (call site `enableRipperMode` 0x785190 → RVA 0x8106BD);
+  - **консольное комбо L3+R3** — игра читает его прямо из `InputUnit`: `canActivateRipperMode() && ((pressed & 0x1000 && down & 0x8000) || (down & 0x1000 && pressed & 0x8000))` (RVA 0x810565–0x8106B9), выключение — те же условия по `m_CurrentInput` (RVA 0x810555–0x810592) → `enableRipperMode` 0x8106BB / `disableRipperMode` 0x7D9590. ⚠️ keybind-фронта у этого пути **нет**: единственный его след в кадре — биты `InputUnit` (`0x1000` = L3, `0x8000` = R3), поэтому и запись, и выгрузка ввода разбирают их вместе с keybind'ами (`drmod-replay-types::input_bits::ripper_stick_combo`), а `script_tick` подаёт биты вместе с keybind-фронтом (комбо проверяется раньше — двойного переключения нет).
 - **Blade mode** (hold, удержание) — через `isKeybindDown(KEYBIND_BLADEMODE=8)`.
 
 **Не работает:** запись в `ms_KeyInput`/`ms_InputKeys` (перезаписываются DirectInput), `SendInput` (не читается `GetAsyncKeyState`).

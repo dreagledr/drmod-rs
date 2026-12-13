@@ -9,9 +9,12 @@
 //!
 //! * `buttons_released`/`buttons_alternated` are not reproduced — a script feeds down/pressed, and
 //!   a release is the implicit end of a command;
-//! * keybind actions that never reach `InputUnit` (`ripper`, `lock_on`, `item`, `codec`, `dodge`,
+//! * keybind actions that never reach `InputUnit` (`lock_on`, `item`, `codec`, `dodge`,
 //!   `camera_reset`, `zandatsu`) can only be captured if the recorder kept them separately (the
-//!   replay database does; the log ring does not);
+//!   replay database does; the log ring does not). `ripper` is the exception that needs both
+//!   channels: the keybind edge, and the console combo L3+R3, which the game reads straight out
+//!   of `InputUnit` ([`input_bits::ripper_stick_combo`]) — a pad toggle leaves no keybind bit
+//!   behind, only the two stick clicks in the frame;
 //! * the D-pad bits are shared between gameplay and menus (`0x1` weapon-select vs menu-left, `0x8`
 //!   augment vs menu-up, `0x10` jump vs confirm). The context is not guessed: it is read from the
 //!   frame's menu status, which the recorder has. `menu_status_raw == 1` (`InGame`) is gameplay;
@@ -36,8 +39,9 @@ pub const MENU_IN_GAME: i32 = 1;
 pub struct RecordFrame {
     pub frame_index: u32,
     pub input: InputUnit,
-    /// The keybind edge the game's `InputUnit` does not carry (the replay database records it,
-    /// the log ring leaves it `false`).
+    /// The ripper edge the game's `InputUnit` does not carry as a keybind (the replay database
+    /// records it, the log ring leaves it `false`). The console path — the L3+R3 clicks — is not
+    /// this flag: it lives in [`InputUnit`] and is decoded from there.
     pub ripper: bool,
     /// The keybinds the game was seen reading on this frame, as bitmasks indexed by
     /// [`keybind`]: `down` is held, `pressed` is the edge. These actions (`lock_on`, `item`,
@@ -170,6 +174,10 @@ pub fn decode(frame: &RecordFrame) -> Option<ScriptInput> {
     let held = frame.keybind_down;
     let pressed = frame.keybind_pressed;
     input.ripper |= pressed & keybind::bit(keybind::RIPPERMODE) != 0;
+    // `ripper` has a second activation path in the game: the console combo L3+R3, read straight
+    // out of `InputUnit` (down of one stick, pressed of the other), so a pad toggle leaves no
+    // keybind bit and would otherwise drop out of the script.
+    input.ripper |= input_bits::ripper_stick_combo(down, frame.input.buttons_pressed);
     input.lock_on = held & keybind::bit(keybind::SWITCH_LOCK_ON) != 0;
     input.item = held & keybind::bit(keybind::USE_ITEM) != 0;
     input.camera_reset = held & keybind::bit(keybind::CAMERA_RESET) != 0;
@@ -191,7 +199,7 @@ pub fn decode(frame: &RecordFrame) -> Option<ScriptInput> {
 }
 
 /// The frames as commands: a run of identical inputs becomes one command, `ripper` stays a
-/// one-frame command of its own (it is a keybind edge), and empty frames are skipped.
+/// one-frame command of its own (it is a toggle edge), and empty frames are skipped.
 pub fn commands(frames: &[RecordFrame]) -> Vec<ScriptCommand> {
     let mut commands = Vec::new();
     let mut i = 0;
@@ -249,6 +257,35 @@ mod tests {
             keybind_pressed: 0,
             pos: [0.0, 0.0, 0.0],
             menu_status_raw: menu,
+        }
+    }
+
+    /// A frame whose whole input is the given bitmasks.
+    fn buttons(down: u32, pressed: u32) -> InputUnit {
+        InputUnit {
+            buttons_down: down,
+            buttons_pressed: pressed,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn pad_stick_combo_is_a_ripper_press() {
+        let (l3, r3) = (input_bits::LEFT_STICK_CLICK, input_bits::RIGHT_STICK_CLICK);
+        // Both sticks clicked on one frame, and either order of the console combo: the game
+        // reads one stick held while the other is pressed (RVA 0x8106AD).
+        for (down, pressed) in [(l3 | r3, l3 | r3), (l3, r3), (r3, l3)] {
+            let frame = frame(0, buttons(down, pressed), MENU_IN_GAME);
+            let input = decode(&frame).expect("input");
+            assert!(input.ripper, "down={down:#X} pressed={pressed:#X}");
+        }
+    }
+
+    #[test]
+    fn a_lone_stick_click_is_not_ripper() {
+        for bit in [input_bits::LEFT_STICK_CLICK, input_bits::RIGHT_STICK_CLICK] {
+            let frame = frame(0, buttons(bit, bit), MENU_IN_GAME);
+            assert_eq!(decode(&frame), None);
         }
     }
 
