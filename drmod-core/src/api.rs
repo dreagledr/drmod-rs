@@ -288,6 +288,12 @@ struct LogFrame {
     hp: i32,
     r_anim: i32,
     ripper: i32,
+    /// Ripper edge on this frame by either activation path: keybind 11 (the R key) or the console
+    /// L3+R3 combo, which the game reads straight out of `InputUnit`
+    /// (`drmod_replay_types::input_bits::ripper_stick_combo`, RVA 0x8106AD). Without it a pad
+    /// toggle is invisible in the logs: it leaves no bit in `keybind_*_bits`, and `ripper` is
+    /// already the state (`m_bRipperModeEnabled`) — the consequence, not the input.
+    ripper_pressed: bool,
     blade: i32,
     camera_pos: [f32; 3],
     camera_look_at: [f32; 3],
@@ -316,6 +322,7 @@ struct LogFrameJson {
     hp: i32,
     r_anim: i32,
     ripper: i32,
+    ripper_pressed: bool,
     blade: i32,
     camera_pos: [f32; 3],
     camera_look_at: [f32; 3],
@@ -1572,6 +1579,24 @@ impl ApiServer {
 
         if ui_state.player_found {
             let frame_count = guard.frame_count;
+            // Ripper is the only toggle with two input paths: the keybind 11 edge (the R key,
+            // caught by the `isKeybindPressed` detour) and the console L3+R3 combo the game reads
+            // straight from `InputUnit` (RVA 0x8106AD) — the latter never produces a keybind
+            // edge. Both fold into one event; otherwise a pad toggle shows up neither in the log
+            // ring nor in a `.tas`.
+            let ripper_by_pad = addresses::input_bits::ripper_stick_combo(
+                input.buttons_down,
+                input.buttons_pressed,
+            );
+            let ripper_pressed = ripper_by_pad
+                || keybind_pressed & (1u32 << addresses::KEYBIND_RIPPERMODE as u32) != 0;
+            if ripper_pressed {
+                logger::log_line(&format!(
+                    "ripper: {} -> toggle (ripper_enabled={})",
+                    if ripper_by_pad { "L3+R3" } else { "keybind 11" },
+                    state.ripper_enabled
+                ));
+            }
             let fed = replay::input_override();
             let (fed_down, fed_pressed, fed_left) = (
                 fed.input.buttons_down,
@@ -1598,6 +1623,7 @@ impl ApiServer {
                 hp: state.hp,
                 r_anim: state.r_anim,
                 ripper: state.ripper_enabled,
+                ripper_pressed,
                 blade: state.blade_mode_type,
                 camera_pos: camera.pos,
                 camera_look_at: camera.look_at,
@@ -2916,7 +2942,7 @@ fn handle_logs_tas(query: &str, state: &Arc<Mutex<SharedState>>) -> (u16, Respon
         .map(|(index, frame)| drmod_script::record::RecordFrame {
             frame_index: index as u32,
             input: frame.input,
-            ripper: false,
+            ripper: frame.ripper_pressed,
             keybind_down: frame.keybind_down_bits,
             keybind_pressed: frame.keybind_pressed_bits,
             pos: frame.pos,
@@ -3279,7 +3305,18 @@ fn script_tick(
         // (isKeybindDown; игра сама детектирует фронт). Клавиши 1/2/3 и Esc
         // игра читает как сырые клавиши — они обрабатываются ниже.
         if inp.ripper && k == cmd.t {
+            // Ripper is a toggle with two input paths: the keybind 11 edge (the R key) and the
+            // console L3+R3 combo, which the game reads straight from `InputUnit`
+            // (`input_bits::ripper_stick_combo`, RVA 0x8106AD). Feed both: the stick bits are what
+            // the gamepad does (and what the input dump shows), the keybind is the verified path
+            // should the game read the unit differently. No double toggle: the combo is checked
+            // before the keybind and jumps past it (enable — 0x8106BB, disable — 0x81053D).
+            let sticks =
+                addresses::input_bits::LEFT_STICK_CLICK | addresses::input_bits::RIGHT_STICK_CLICK;
+            unit.buttons_down |= sticks;
+            unit.buttons_pressed |= sticks;
             ripper_edge = true;
+            active = true;
         }
         if inp.lock_on {
             lock_on = true;
@@ -3441,6 +3478,7 @@ impl LogFrame {
             hp: self.hp,
             r_anim: self.r_anim,
             ripper: self.ripper,
+            ripper_pressed: self.ripper_pressed,
             blade: self.blade,
             camera_pos: self.camera_pos,
             camera_look_at: self.camera_look_at,
@@ -3503,6 +3541,14 @@ fn decode_buttons(down: u32) -> Vec<&'static str> {
     }
     if down & addresses::input_bits::BLADE != 0 {
         v.push("blade");
+    }
+    // Stick clicks: on their own they code no script action, but paired they are the ripper's
+    // second path (`ripper_stick_combo`), and without names the log cannot show it.
+    if down & addresses::input_bits::LEFT_STICK_CLICK != 0 {
+        v.push("l3");
+    }
+    if down & addresses::input_bits::RIGHT_STICK_CLICK != 0 {
+        v.push("r3");
     }
     if down & addresses::input_bits::PAUSE != 0 {
         v.push("pause");
@@ -3572,7 +3618,7 @@ mod ring_tests {
     /// что `tools/script_size/README.md` и `measure.py::LOG_FRAME_BYTES`
     /// нужно пересчитать.
     #[test]
-    fn log_frame_stays_224_bytes() {
-        assert_eq!(std::mem::size_of::<LogFrame>(), 224);
+    fn log_frame_stays_232_bytes() {
+        assert_eq!(std::mem::size_of::<LogFrame>(), 232);
     }
 }

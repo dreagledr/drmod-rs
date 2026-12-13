@@ -67,7 +67,9 @@ record/playback (±0.1 м X/Z, ±1.0 м Y). Удаление поля `trigger` 
 
 Конвертация (`src/script.rs`):
 - биты `InputUnit.buttons_down` → семантические поля скрипта (биты — общие
-  с модом, `drmod-replay-types::input_bits`); `ripper_pressed` → `ripper`;
+  с модом, `drmod-replay-types::input_bits`); `ripper_pressed` → `ripper`,
+  плюс комбо L3+R3 из битов самого кадра (`input_bits::ripper_stick_combo`) —
+  так ловится переключение с геймпада, у которого keybind-фронта нет;
   `right_stick` → `camera`; `left_stick` эмитится явно, если отличается от
   подразумеваемого направлениями (в записи 117 при FORWARD|RIGHT стик
   (0,-1000), а не (1000,-1000));

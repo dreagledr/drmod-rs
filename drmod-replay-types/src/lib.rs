@@ -126,6 +126,24 @@ pub mod input_bits {
     /// Subweapon (C) — бит 0x400 в InputUnit (API.md §4.2: игра кодирует
     /// под-оружие этим битом, фронт `pressed=0x400` на 1-м кадре).
     pub const SUBWEAPON: u32 = 0x0000_0400;
+    /// Left stick click (L3) — the `eInputButton::LEFT_STICK` bit (`docs/REPLAY.md` §2.1).
+    /// On its own it codes no script action: the game reads it only paired with R3 (see
+    /// [`ripper_stick_combo`]).
+    pub const LEFT_STICK_CLICK: u32 = 0x0000_1000;
+    /// Right stick click (R3) — the `eInputButton::RIGHT_STICK` bit.
+    pub const RIGHT_STICK_CLICK: u32 = 0x0000_8000;
+
+    /// Ripper by the console L3+R3 combo — the second activation path, which the game reads
+    /// straight from `InputUnit` and not through `isKeybindPressed(11)` (disassembled
+    /// `handleActions`, RVA `0x8104C0`–`0x8106D0`: `canActivateRipperMode() &&
+    /// ((pressed & L3 && down & R3) || (down & L3 && pressed & R3))` →
+    /// `enableRipperMode`/`disableRipperMode`). Such a toggle leaves no keybind edge behind:
+    /// these bits are its only trace in a frame, so the input dump and the recorder read them
+    /// alongside the keybinds.
+    pub fn ripper_stick_combo(down: u32, pressed: u32) -> bool {
+        let (l3, r3) = (LEFT_STICK_CLICK, RIGHT_STICK_CLICK);
+        (pressed & l3 != 0 && down & r3 != 0) || (down & l3 != 0 && pressed & r3 != 0)
+    }
 }
 
 /// Полное состояние персонажа на кадр — позиция, поворот, скорость, HP,

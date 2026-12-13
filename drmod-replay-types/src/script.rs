@@ -32,9 +32,12 @@ pub const MAX_SCRIPT_FRAMES: u32 = 1_000_000;
 ///   (игра читает её только в key-event обработке);
 /// - битовые (`jump`/`light_attack`/`heavy_attack`/`ar_mode`/`weapon_select`) — бит
 ///   в InputUnit + фронт pressed на первом кадре команды;
-/// - pressed-действия (`ripper`/`lock_on`/`subweapon`/`item`/
+/// - pressed-действия (`lock_on`/`subweapon`/`item`/
 ///   `codec`/`camera_reset`/`zandatsu`) — фронт keybind'а
 ///   на первом кадре команды (isKeybindPressed), `duration` игнорируется;
+/// - `ripper` — toggle: on the command's first frame the mod feeds **both** of the game's paths —
+///   the L3+R3 stick-click bits in `InputUnit` (the way the gamepad does it; these are what the
+///   input dump shows) and the `isKeybindPressed(11)` edge; `duration` is ignored;
 /// - меню-клавиши (`pause`/`confirm`/`menu_up`/`menu_down`/`menu_left`/
 ///   `menu_right`) — биты геймпада в InputUnit + фронт pressed: `pause` —
 ///   START-bit 0x100 (реальный Esc), `confirm` — BUTTON_A 0x10, `menu_*` —
@@ -59,6 +62,8 @@ pub struct ScriptInput {
     pub heavy_attack: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<[f32; 2]>,
+    /// Ripper (toggle): the L3+R3 click bits in `InputUnit` plus the keybind 11 edge, one frame
+    /// long (see the struct docs). The input dump writes both activation paths into this flag.
     #[serde(default, skip_serializing_if = "is_false")]
     pub ripper: bool,
     #[serde(default, skip_serializing_if = "is_false")]
