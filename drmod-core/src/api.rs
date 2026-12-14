@@ -3305,16 +3305,11 @@ fn script_tick(
         // (isKeybindDown; игра сама детектирует фронт). Клавиши 1/2/3 и Esc
         // игра читает как сырые клавиши — они обрабатываются ниже.
         if inp.ripper && k == cmd.t {
-            // Ripper is a toggle with two input paths: the keybind 11 edge (the R key) and the
-            // console L3+R3 combo, which the game reads straight from `InputUnit`
-            // (`input_bits::ripper_stick_combo`, RVA 0x8106AD). Feed both: the stick bits are what
-            // the gamepad does (and what the input dump shows), the keybind is the verified path
-            // should the game read the unit differently. No double toggle: the combo is checked
-            // before the keybind and jumps past it (enable — 0x8106BB, disable — 0x81053D).
-            let sticks =
-                addresses::input_bits::LEFT_STICK_CLICK | addresses::input_bits::RIGHT_STICK_CLICK;
-            unit.buttons_down |= sticks;
-            unit.buttons_pressed |= sticks;
+            // The keybind 11 edge (the R key) is the script path for ripper, as before. Do not
+            // also hold the console L3+R3 bits here: L3 doubles as camera reset, so the combo
+            // resets the camera and shifts the R-03 TAS trajectory (stable offset), even though the
+            // ripper toggle itself lands on the same frame. The pad combo is still decoded from
+            // InputUnit for logs/scripts (`record::decode`).
             ripper_edge = true;
             active = true;
         }

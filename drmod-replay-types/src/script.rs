@@ -35,9 +35,10 @@ pub const MAX_SCRIPT_FRAMES: u32 = 1_000_000;
 /// - pressed-действия (`lock_on`/`subweapon`/`item`/
 ///   `codec`/`camera_reset`/`zandatsu`) — фронт keybind'а
 ///   на первом кадре команды (isKeybindPressed), `duration` игнорируется;
-/// - `ripper` — toggle: on the command's first frame the mod feeds **both** of the game's paths —
-///   the L3+R3 stick-click bits in `InputUnit` (the way the gamepad does it; these are what the
-///   input dump shows) and the `isKeybindPressed(11)` edge; `duration` is ignored;
+/// - `ripper` — toggle: on the command's first frame the mod feeds the `isKeybindPressed(11)`
+///   edge; `duration` is ignored. The gamepad path (L3+R3 stick-click bits in `InputUnit`) is
+///   decoded from the input dump by `input_bits::ripper_stick_combo`, but the script feeds only
+///   the keybind edge — L3 is also camera reset, so the stick bits shift the R-03 TAS trajectory;
 /// - меню-клавиши (`pause`/`confirm`/`menu_up`/`menu_down`/`menu_left`/
 ///   `menu_right`) — биты геймпада в InputUnit + фронт pressed: `pause` —
 ///   START-bit 0x100 (реальный Esc), `confirm` — BUTTON_A 0x10, `menu_*` —
@@ -62,8 +63,8 @@ pub struct ScriptInput {
     pub heavy_attack: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<[f32; 2]>,
-    /// Ripper (toggle): the L3+R3 click bits in `InputUnit` plus the keybind 11 edge, one frame
-    /// long (see the struct docs). The input dump writes both activation paths into this flag.
+    /// Ripper (toggle): fed as the keybind 11 edge, one frame long (see the struct docs). The
+    /// input dump writes both activation paths (keybind and L3+R3) into this flag.
     #[serde(default, skip_serializing_if = "is_false")]
     pub ripper: bool,
     #[serde(default, skip_serializing_if = "is_false")]
