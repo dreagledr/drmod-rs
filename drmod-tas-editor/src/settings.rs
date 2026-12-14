@@ -214,10 +214,25 @@ fn holds_scripts(folder: &std::path::Path) -> bool {
     })
 }
 
-/// `%LOCALAPPDATA%\drmod-tas-editor\settings`.
+/// `%LOCALAPPDATA%\drmod-tas-editor\settings` on Windows, `$XDG_CONFIG_HOME` (or
+/// `~/.config`)`/drmod-tas-editor/settings` on Linux.
 fn file_path() -> Option<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")?;
-    Some(PathBuf::from(base).join(APP_DIR).join(FILE))
+    #[cfg(windows)]
+    {
+        let base = std::env::var_os("LOCALAPPDATA")?;
+        Some(PathBuf::from(base).join(APP_DIR).join(FILE))
+    }
+
+    #[cfg(not(windows))]
+    {
+        if let Some(base) = std::env::var_os("XDG_CONFIG_HOME")
+            && !base.is_empty()
+        {
+            return Some(PathBuf::from(base).join(APP_DIR).join(FILE));
+        }
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join(".config").join(APP_DIR).join(FILE))
+    }
 }
 
 fn default_seed_text() -> String {

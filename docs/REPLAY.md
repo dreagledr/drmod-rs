@@ -153,7 +153,7 @@ bit   = 1 << (code & 31)
 | `m_nButtonBlademode` | `~0xE50` | `i32` | блейд-мод |
 | `m_nButtonUseItem` | `~0xE58` | `i32` | предмет |
 
-\* Смещения `m_*` вычислены из SDK-структуры `Pl0000` по якорям `m_bSwordHidden = 0xB74` и `m_SwordState = 0x13FC` (оба уже подтверждены в QWEN.md). Требуют рантайм-верификации (Этап 0).
+\* Смещения `m_*` вычислены из SDK-структуры `Pl0000` по якорям `m_bSwordHidden = 0xB74` и `m_SwordState = 0x13FC` (оба уже подтверждены в AGENTS.md). Требуют рантайм-верификации (Этап 0).
 
 Структура `InputUnit` (namespace `cInput`, `Hw.h`):
 
@@ -505,7 +505,7 @@ DirectInput → updateInputUnit (заполняет 4 глобальных Input
 
 ### Этап 6 — Документация
 
-1. Обновить `QWEN.md`: новая секция «Record/Replay» с адресами ввода (`ms_KeyInput`, `ms_MouseInput`, `ms_aControllers`, `ms_bUpdateKeyboard/ms_bUpdateMouse`), новый модуль `drmod-core/src/tas/replay.rs`, новые таблицы БД `replays`/`replay_frames`.
+1. Обновить `AGENTS.md`: новая секция «Record/Replay» с адресами ввода (`ms_KeyInput`, `ms_MouseInput`, `ms_aControllers`, `ms_bUpdateKeyboard/ms_bUpdateMouse`), новый модуль `drmod-core/src/tas/replay.rs`, новые таблицы БД `replays`/`replay_frames`.
 
 ---
 

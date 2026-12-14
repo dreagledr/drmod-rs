@@ -35,15 +35,23 @@ use crate::{Error, Result, done, step, util};
 /// The mod's DLL, as the root build leaves it. The triple is spelled out because it is a contract:
 /// `drmod-injector/src/main.rs` embeds the same path with `include_bytes!`.
 const MOD_TARGET: &str = "i686-pc-windows-msvc";
-/// The tools' triple. `arrow-rs` and `parquet`, which `dbdump` needs, are 64-bit only.
-const TOOLS_TARGET: &str = "x86_64-pc-windows-msvc";
 
-/// `cargo xtask build` — build the mod and package both of its distributions.
-pub fn build(root: PathBuf) -> Result<()> {
-    crate::announce(&root);
-
-    step("Building drmod-rs (release)...");
-    process::cargo(&root, &["build", "--release"])?;
+/// Builds the mod and injector for the game's 32-bit Windows target, returning their paths.
+fn build_mod_artifacts(root: &Path) -> Result<(PathBuf, PathBuf)> {
+    step("Building drmod-rs (release, i686 Windows)...");
+    process::cargo_windows(
+        root,
+        &[
+            "build",
+            "--release",
+            "--target",
+            MOD_TARGET,
+            "-p",
+            "drmod-core",
+            "-p",
+            "drmod-injector",
+        ],
+    )?;
 
     let target = root.join("target").join(MOD_TARGET).join("release");
     let exe = target.join("drmod.exe");
@@ -57,6 +65,24 @@ pub fn build(root: PathBuf) -> Result<()> {
         &dll,
         "the library did not build — check the cargo output above",
     )?;
+
+    Ok((exe, dll))
+}
+
+/// `cargo xtask build-mod` — build the mod and injector without packaging.
+pub fn build_mod(root: PathBuf) -> Result<()> {
+    crate::announce(&root);
+    let (exe, dll) = build_mod_artifacts(&root)?;
+    println!("==> injector: {}", exe.display());
+    println!("==> mod DLL:  {}", dll.display());
+    Ok(())
+}
+
+/// `cargo xtask build` — build the mod and package both of its distributions.
+pub fn build(root: PathBuf) -> Result<()> {
+    crate::announce(&root);
+
+    let (exe, dll) = build_mod_artifacts(&root)?;
 
     let out = root.join("out");
     std::fs::create_dir_all(&out)
@@ -125,15 +151,16 @@ pub fn build_tools(root: PathBuf) -> Result<()> {
     let target_dir = target_dir
         .to_str()
         .ok_or_else(|| Error::new("the repository path is not valid UTF-8"))?;
+    let target = process::HOST_TARGET;
 
-    step("Building dbdump (x64)...");
+    step(&format!("Building dbdump ({target})..."));
     process::cargo(
         &root,
         &[
             "build",
             "--release",
             "--target",
-            TOOLS_TARGET,
+            target,
             "--target-dir",
             target_dir,
             "-p",
@@ -141,7 +168,7 @@ pub fn build_tools(root: PathBuf) -> Result<()> {
         ],
     )?;
 
-    step("Building dump-replay-input (disasm)...");
+    step(&format!("Building dump-replay-input ({target})..."));
     process::cargo(
         &root,
         &[
@@ -150,7 +177,7 @@ pub fn build_tools(root: PathBuf) -> Result<()> {
             "--manifest-path",
             "tools/disasm/Cargo.toml",
             "--target",
-            MOD_TARGET,
+            target,
             "--target-dir",
             target_dir,
             "--bin",
@@ -158,14 +185,14 @@ pub fn build_tools(root: PathBuf) -> Result<()> {
         ],
     )?;
 
-    step("Building drmod-tas (x64)...");
+    step(&format!("Building drmod-tas ({target})..."));
     process::cargo(
         &root,
         &[
             "build",
             "--release",
             "--target",
-            TOOLS_TARGET,
+            target,
             "--target-dir",
             target_dir,
             "-p",
@@ -177,42 +204,58 @@ pub fn build_tools(root: PathBuf) -> Result<()> {
     std::fs::create_dir_all(&out)
         .map_err(|error| Error::new(format!("cannot create {}: {error}", out.display())))?;
 
-    for relative in [
-        format!("target/{TOOLS_TARGET}/release/dbdump.exe"),
-        format!("target/{TOOLS_TARGET}/release/drmod-tas.exe"),
-        format!("target/{MOD_TARGET}/release/dump-replay-input.exe"),
-    ] {
-        let built = root.join(&relative);
+    let ext = if cfg!(target_os = "windows") {
+        ".exe"
+    } else {
+        ""
+    };
+    let cli_name = format!("drmod-tas{ext}");
+    let names = [
+        format!("dbdump{ext}"),
+        cli_name.clone(),
+        format!("dump-replay-input{ext}"),
+    ];
+    let mut staged_files = Vec::new();
+
+    for name in &names {
+        let built = root.join("target").join(target).join("release").join(name);
         util::require_file(
             &built,
             "the tool did not build — check the cargo output above",
         )?;
 
-        let name = built
-            .file_name()
-            .ok_or_else(|| Error::new(format!("{} has no file name", built.display())))?;
         let staged = out.join(name);
         util::copy(&built, &staged)?;
+        staged_files.push((staged.clone(), name.clone()));
         done(&staged);
     }
 
-    // The CLI also ships as a single-file archive for the release, the way the editor and the mod
-    // do: `out/drmod-tas.zip` is what CI attaches and what a user unzips to get `drmod-tas.exe`.
-    // Written to a temp name inside `out/` and moved into place, so an interrupted run cannot leave
-    // a half-written archive where a release archive is expected.
-    let cli = out.join("drmod-tas.exe");
-    let archive = out.join("drmod-tas.zip");
-    let temporary = out.join("drmod-tas.zip.tmp");
-    step("Packaging out/drmod-tas.zip ...");
-    zip_file(&temporary, &[(cli, "drmod-tas.exe".to_owned())])?;
-    std::fs::rename(&temporary, &archive).map_err(|error| {
-        Error::new(format!(
-            "cannot move {} to {}: {error}",
-            temporary.display(),
-            archive.display()
-        ))
-    })?;
-    done(&archive);
+    let pack = |archive_name: &str, entries: &[(PathBuf, String)]| -> Result<()> {
+        let archive = out.join(archive_name);
+        let temporary = out.join(format!("{archive_name}.tmp"));
+        step(&format!("Packaging out/{archive_name} ..."));
+        zip_file(&temporary, entries)?;
+        std::fs::rename(&temporary, &archive).map_err(|error| {
+            Error::new(format!(
+                "cannot move {} to {}: {error}",
+                temporary.display(),
+                archive.display()
+            ))
+        })?;
+        done(&archive);
+        Ok(())
+    };
+
+    // The CLI also ships as a single-file archive for the release. Keep the historical name on
+    // Windows; on Linux a `-linux` suffix keeps both platforms' archives apart in one release.
+    let cli = out.join(&cli_name);
+    if cfg!(target_os = "windows") {
+        pack("drmod-tas.zip", &[(cli, cli_name.clone())])?;
+        pack("drmod-tools.zip", &staged_files)?;
+    } else {
+        pack("drmod-tas-linux.zip", &[(cli, cli_name.clone())])?;
+        pack("drmod-tools-linux.zip", &staged_files)?;
+    }
 
     println!("==> Tools in: {}", out.display());
     Ok(())

@@ -9,17 +9,17 @@
 
 ## Сборка
 
-Тул — workspace-член корневого проекта, но собирается под **x64** (arrow-rs/
-parquet — только 64-bit; свой `.cargo/config.toml` как у `drmod-server/`):
+Тул — workspace-член корневого проекта и собирается под архитектуру хоста
+(arrow-rs/parquet требуют 64-bit). `default-members` включает его, поэтому:
 
 ```bash
-cd drmod-dbdump
-cargo build --release
-# бинарь: ../target/x86_64-pc-windows-msvc/release/dbdump.exe
+cargo build --release -p drmod-dbdump
+# или через xtask: cargo xtask build-tools -> out/dbdump(.exe)
 ```
 
-Корневой `cargo build --release` (i686) тул **не** собирает — только из этой
-директории. Тесты: `cargo test` (тоже из этой директории).
+Тесты: `cargo test -p drmod-dbdump` (из корня) или `cargo test` в этой
+директории. На Linux путь к `runs.db` по умолчанию ищется в Proton-префиксе
+`compatdata/235460` / XDG data; `--db` задаёт путь явно.
 
 ## Использование
 

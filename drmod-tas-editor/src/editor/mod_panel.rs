@@ -77,6 +77,11 @@ pub fn draw(ui: &Ui, editor: &Editor, actions: &mut WorkspaceActions) {
             view.payload_asi_kib, view.payload_loader_kib
         ));
         ui.text_wrapped(LOADER_URL);
+        if cfg!(target_os = "linux") {
+            ui.text_wrapped(
+                "Proton: add WINEDLLOVERRIDES=\"d3d9=n,b\" %command% to the game's Steam launch options.",
+            );
+        }
     }
 }
 

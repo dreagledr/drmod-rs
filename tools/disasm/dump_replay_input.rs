@@ -1,7 +1,7 @@
 // Мини-утилита: дамп input_unit последней записи из replay_record_frames.
 // Запуск: cargo run --manifest-path tools/disasm/Cargo.toml
 use rusqlite::Connection;
-use std::path::Path;
+use std::path::PathBuf;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
@@ -18,10 +18,34 @@ struct InputUnit {
     repeat_count: i32,
 }
 
+fn default_db_path() -> PathBuf {
+    if let Ok(base) = std::env::var("LOCALAPPDATA") {
+        if !base.is_empty() {
+            return PathBuf::from(base).join("drmod/runs.db");
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let home = PathBuf::from(home);
+        for steam in [home.join(".local/share/Steam"), home.join(".steam/steam")] {
+            let candidate = steam
+                .join("steamapps/compatdata/235460/pfx/drive_c/users/steamuser")
+                .join("AppData/Local/drmod/runs.db");
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+        return home.join(".local/share/drmod/runs.db");
+    }
+    PathBuf::from("drmod/runs.db")
+}
+
 fn main() {
-    let db_path =
-        Path::new(&std::env::var("LOCALAPPDATA").unwrap_or_default()).join("drmod/runs.db");
-    let conn = Connection::open(&db_path).expect("open db");
+    let db_path = std::env::args()
+        .skip(1)
+        .find_map(|arg| arg.strip_prefix("--db=").map(PathBuf::from))
+        .unwrap_or_else(default_db_path);
+    let conn = Connection::open(&db_path)
+        .unwrap_or_else(|error| panic!("open db {}: {error}", db_path.display()));
     // id берём из аргумента (по умолчанию последний record)
     let want_id: Option<i64> = std::env::args().nth(1).and_then(|s| s.parse().ok());
     let run_id: i64 = match want_id {

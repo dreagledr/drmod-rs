@@ -146,17 +146,37 @@ fn stage_mod(repo_root: &Path, dll: &Path, payload_dir: &Path) {
         // root's `target/` is where the mod's own `cargo build` puts them, so the two share one cache.
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
         let mut command = Command::new(&cargo);
-        command
-            .current_dir(repo_root)
-            .args([
+        command.current_dir(repo_root);
+        // The mod is always the game's 32-bit Windows DLL. On Linux the build goes through
+        // cargo-xwin (clang-cl + lld-link + the downloaded x86 CRT/SDK), so the editor's nested
+        // build has to use the same path as `cargo xtask build-mod`.
+        if cfg!(target_os = "windows") {
+            command.args([
                 "build",
                 "--release",
                 "--lib",
                 "-p",
                 "drmod-core",
+                "--target",
+                "i686-pc-windows-msvc",
                 "--target-dir",
-            ])
-            .arg(repo_root.join("target"));
+            ]);
+        } else {
+            command.args([
+                "xwin",
+                "build",
+                "--xwin-arch",
+                "x86",
+                "--release",
+                "--lib",
+                "-p",
+                "drmod-core",
+                "--target",
+                "i686-pc-windows-msvc",
+                "--target-dir",
+            ]);
+        }
+        command.arg(repo_root.join("target"));
 
         // ⚠️ **The inherited build environment is stripped, and this is not tidiness.**
         // Cargo hands a build script the flags *it* was invoked with (`RUSTFLAGS`,
@@ -198,8 +218,8 @@ fn stage_mod(repo_root: &Path, dll: &Path, payload_dir: &Path) {
     if !dll.is_file() {
         fail(&format!(
             "the mod is not built: {} does not exist, so there is nothing to embed. Run \
-             `cargo build --release` at the repository root, or install the i686-pc-windows-msvc \
-             target. (TAS_EDITOR_SKIP_MOD_BUILD skips the build, not this check.)",
+             `cargo xtask build-mod` at the repository root (on Linux this uses cargo-xwin). \
+             (TAS_EDITOR_SKIP_MOD_BUILD skips the build, not this check.)",
             dll.display()
         ));
     }

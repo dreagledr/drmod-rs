@@ -104,8 +104,8 @@ fn run(rest: &[String]) -> Result<(), String> {
 
     // The mod has to answer before the window is grabbed — no point stealing focus for a run
     // that will not go out.
-    get_state(&client).map_err(|_| {
-        "the mod is not answering — is the game running with the mod injected?".to_owned()
+    get_state(&client).map_err(|error| {
+        format!("the mod is not answering — is the game running with the mod injected? ({error})")
     })?;
 
     if !parsed.flag("no-focus") {

@@ -75,9 +75,9 @@ cargo run
 cargo test
 ```
 
-The crate has its own `[workspace]` and its own x64 `.cargo/config.toml`: the repo root forces
-`i686-pc-windows-msvc` for the mod (MGR:R is a 32-bit process), which the window stack does not
-build for.
+The crate has its own `[workspace]` and builds for the host (the editor is cross-platform:
+Linux/Wayland and Windows). The mod it embeds stays 32-bit Windows and is built by `build.rs`
+through `cargo xwin` on Linux or native cargo on Windows.
 
 `SPIKE_SECONDS=10 cargo run` stops the frame loop after ten seconds — the way the spike measured
 itself, kept because it makes the app runnable from a script.
@@ -90,16 +90,16 @@ cargo xtask pack-editor --skip-cargo   # what CI runs
 ```
 
 Run it from the repository root. Like every other artifact in this project it lands in `out/`:
-the assembled tree is `out/drmod-tas-editor/` and the archive is `out/drmod-tas-editor.zip`, beside
-the mod's two zips.
+the assembled tree is `out/drmod-tas-editor/` and the archive is `out/drmod-tas-editor.zip` on
+Windows (or `out/drmod-tas-editor-linux.zip` on Linux), beside the mod's two zips.
 
 The distribution is **two things**: the release exe and an `examples/` folder. There is nothing to
 trim, because the payload is inside the exe — which is the whole reason the zip is 11 MB of a 21 MB
 executable.
 
 ⚠️ **It always builds the editor.** There is no "pack whatever is in `target/`" mode: a distribution
-should archive a build, not last week's binary. The exe's path is `target\x86_64-pc-windows-msvc\release\`
-(this crate's own `[workspace]` and config), which `pack-editor` computes rather than assumes.
+should archive a build, not last week's binary. The binary path is `target/release/drmod-tas-editor`
+(`.exe` on Windows), which `pack-editor` computes rather than assumes.
 
 ⚠️ **`--skip-cargo` sets `TAS_EDITOR_SKIP_MOD_BUILD=1`** for the editor's build script — for that one
 nested invocation, not for the parent process, so it cannot leak into anything else the tool runs.

@@ -48,7 +48,8 @@ Usage: cargo xtask <command> [options]
 
 Commands:
   build                Build the mod and package it: out/drmod-rs.zip and out/drmod-asi.zip
-  build-tools          Build the x64/32-bit tools and copy them into out/
+  build-mod            Build only the mod/injector for the game's i686 Windows target
+  build-tools          Build the host tools and copy them into out/
   pack-editor          Assemble the TAS editor distribution (add --zip to archive it)
   test-api             Smoke-test the mod's HTTP API (game running with the mod injected)
   test-connect         Smoke-test the multiplayer server (dashboard, TCP connect/disconnect)
@@ -81,6 +82,7 @@ fn main() -> ExitCode {
     let rest = &args[1..];
     let result = match command.as_str() {
         "build" => package::build(root),
+        "build-mod" => package::build_mod(root),
         "build-tools" => package::build_tools(root),
         "pack-editor" => editor::pack(root, rest),
         "test-api" => test_api::run(root, rest),

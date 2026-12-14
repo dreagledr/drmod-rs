@@ -156,6 +156,12 @@ pub fn install(game_folder: Option<&Path>, payload: &Payload) -> InstallResult {
         notes.join("; ")
     );
 
+    if cfg!(target_os = "linux") {
+        message.push_str(
+            " On Proton, Steam launch options need WINEDLLOVERRIDES=\"d3d9=n,b\" %command%.",
+        );
+    }
+
     if loader_present && !loader_ours {
         message.push_str(&format!(
             " No ASI loader of its own? Take the Win32 d3d9.dll from {LOADER_URL}"

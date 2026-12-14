@@ -15,17 +15,18 @@ members = [
     "drmod-hudhook",
 ]
 
-# Plain `cargo build`/`cargo test` from the root builds only the i686 mod and the libs it shares.
-# The x64 crates are members but not default members: cargo resolves `.cargo/config.toml` by cwd, not
-# by package, so including them here would cross-compile `arrow`/`axum` to i686 for nothing. Reach
-# them with the root aliases (`cargo dbdump` / `cargo script-gen` / `cargo server` / `cargo editor`)
-# or `cargo xtask`; an explicit `-p <crate> --target x86_64-pc-windows-msvc` still works.
+# Plain `cargo build`/`cargo test` from the root builds the cross-platform crates for the host
+# architecture. The Windows-only mod pieces (`drmod-core`, `drmod-injector`, `drmod-hudhook`) are
+# still workspace members but are built explicitly for i686-pc-windows-msvc through
+# `cargo xtask build-mod` / `cargo xtask build` (on Linux that goes through cargo-xwin).
 default-members = [
-    "drmod-core",
-    "drmod-injector",
     "drmod-protocol",
     "drmod-replay-types",
-    "drmod-hudhook",
+    "drmod-script",
+    "drmod-server",
+    "drmod-cli",
+    "drmod-dbdump",
+    "drmod-script-gen",
 ]
 
 # The release version is the git tag (`vX.Y.Z`) and lives here once. Every first-party member inherits

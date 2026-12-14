@@ -14,10 +14,13 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
 use windows::Win32::Foundation::{ERROR_SUCCESS, MAX_PATH};
+#[cfg(windows)]
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_READ, REG_SZ, RegCloseKey, RegOpenKeyExW, RegQueryValueExW,
 };
+#[cfg(windows)]
 use windows::core::w;
 
 /// The game's folder name inside a library's `steamapps\common`. Both the Steam folder and the
@@ -73,20 +76,43 @@ pub fn is_game_folder(folder: Option<&Path>) -> bool {
     folder.is_some_and(|folder| folder.join(GAME_EXE_NAME).is_file())
 }
 
-/// The Steam installation root, from the per-user registry key Steam writes on every run.
+/// The Steam installation root: the per-user registry key on Windows, the usual Steam home
+/// directories (and `STEAM_COMPAT_CLIENT_INSTALL_PATH`) on Linux.
 pub fn steam_root() -> Option<PathBuf> {
-    let path = read_registry_string(
-        HKEY_CURRENT_USER,
-        w!("Software\\Valve\\Steam"),
-        w!("SteamPath"),
-    )?;
+    #[cfg(windows)]
+    {
+        let path = read_registry_string(
+            HKEY_CURRENT_USER,
+            w!("Software\\Valve\\Steam"),
+            w!("SteamPath"),
+        )?;
 
-    // Steam writes forward slashes; Windows accepts them, and `Path` reads the result fine.
-    let root = PathBuf::from(path);
-    root.is_dir().then_some(root)
+        // Steam writes forward slashes; Windows accepts them, and `Path` reads the result fine.
+        let root = PathBuf::from(path);
+        root.is_dir().then_some(root)
+    }
+
+    #[cfg(not(windows))]
+    {
+        if let Some(path) = std::env::var_os("STEAM_COMPAT_CLIENT_INSTALL_PATH") {
+            let root = PathBuf::from(path);
+            if root.is_dir() {
+                return Some(root);
+            }
+        }
+
+        let home = std::env::var_os("HOME").map(PathBuf::from)?;
+        let candidates = [
+            home.join(".local/share/Steam"),
+            home.join(".steam/steam"),
+            home.join(".steam/root"),
+        ];
+        candidates.into_iter().find(|root| root.is_dir())
+    }
 }
 
 /// One `REG_SZ` value out of the registry, or `None` for any of the ways that can fail.
+#[cfg(windows)]
 fn read_registry_string(
     root: HKEY,
     subkey: windows::core::PCWSTR,
@@ -282,9 +308,17 @@ fn contains(paths: &[PathBuf], path: &Path) -> bool {
 }
 
 /// Whether two paths name the same folder. Windows paths are case-insensitive, and Steam's own
-/// records are written with whatever case happened to be on the drive.
+/// records are written with whatever case happened to be on the drive; on Linux paths are
+/// case-sensitive.
 pub fn same_path(left: &Path, right: &Path) -> bool {
-    left.to_string_lossy().to_lowercase() == right.to_string_lossy().to_lowercase()
+    #[cfg(windows)]
+    {
+        left.to_string_lossy().to_lowercase() == right.to_string_lossy().to_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        left == right
+    }
 }
 
 /// VDF escapes a backslash, and Windows paths are nothing but backslashes.

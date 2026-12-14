@@ -23,12 +23,24 @@ use std::path::PathBuf;
 use crate::process;
 use crate::{Error, Result, done, step, util};
 
-/// The editor's own triple. Its `.cargo/config.toml` says x64 because the window stack does not build
-/// for the i686 the root config forces, which is why the path names the triple rather than the host.
-const TARGET: &str = "x86_64-pc-windows-msvc";
-
 /// The editor crate, relative to the repository root. It is a standalone workspace of its own.
 const CRATE: &str = "drmod-tas-editor";
+
+fn exe_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "drmod-tas-editor.exe"
+    } else {
+        "drmod-tas-editor"
+    }
+}
+
+fn archive_name() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "drmod-tas-editor.zip"
+    } else {
+        "drmod-tas-editor-linux.zip"
+    }
+}
 
 const USAGE: &str = "\
 Usage: cargo xtask pack-editor [options]
@@ -62,11 +74,9 @@ pub fn pack(root: PathBuf, args: &[String]) -> Result<()> {
     crate::announce(&root);
 
     let crate_dir = root.join(CRATE);
-    let exe = crate_dir
-        .join("target")
-        .join(TARGET)
-        .join("release")
-        .join("drmod-tas-editor.exe");
+    // Built for the host: the editor is cross-platform. Neither the editor workspace nor the root
+    // forces a cross target any more, so cargo puts the binary directly in `target/release/`.
+    let exe = crate_dir.join("target").join("release").join(exe_name());
     let examples = crate_dir.join("examples");
 
     step("cargo build --release (editor)");
@@ -123,11 +133,11 @@ pub fn pack(root: PathBuf, args: &[String]) -> Result<()> {
 
     let out = root.join("out");
     let staged = out.join("drmod-tas-editor");
-    let archive = out.join("drmod-tas-editor.zip");
+    let archive = out.join(archive_name());
 
     step(&format!("Assembling {}", staged.display()));
     util::clean_dir(&staged)?;
-    util::copy(&exe, &staged.join("drmod-tas-editor.exe"))?;
+    util::copy(&exe, &staged.join(exe_name()))?;
     // The scripts are copies of `tools/demo/`, staged here by hand rather than linked: a link into a
     // Rust tool directory would break the moment this tree is built on its own.
     util::copy_dir(&examples, &staged.join("examples"))?;
@@ -142,7 +152,7 @@ pub fn pack(root: PathBuf, args: &[String]) -> Result<()> {
     step(&format!("Packaging {}", archive.display()));
     // Written to a temp name inside `out/` and moved into place, so an interrupted run cannot leave a
     // half-written archive where a release archive is expected.
-    let temporary = out.join("drmod-tas-editor.zip.tmp");
+    let temporary = out.join(format!("{}.tmp", archive_name()));
     crate::package::zip_assembled_tree(&temporary, &staged)?;
     std::fs::rename(&temporary, &archive).map_err(|error| {
         Error::new(format!(
@@ -164,7 +174,7 @@ pub fn pack(root: PathBuf, args: &[String]) -> Result<()> {
         util::human_size(exe_size)
     );
     done(&archive);
-    println!("      unpack and run: drmod-tas-editor.exe");
+    println!("      unpack and run: {}", exe_name());
 
     Ok(())
 }

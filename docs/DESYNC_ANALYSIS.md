@@ -1,6 +1,6 @@
 # Анализ десинка Record → Playback (dbdump, 2026-08-23)
 
-> **Документ-история** (анализ десинка; сводка выводов — `QWEN.md` «Десинк Record→Playback»).
+> **Документ-история** (анализ десинка; сводка выводов — `AGENTS.md` «Десинк Record→Playback»).
 
 Данные: `C:\temp\dbdump_out_release\` — record `73` (1021 кадров, P118_BEACH) и
 playbacks `74..82` (1021 кадров каждый, все с `source_replay_id = 73`).

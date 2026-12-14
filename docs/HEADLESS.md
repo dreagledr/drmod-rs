@@ -57,7 +57,7 @@ py -3 tools/disasm/disasm.py --rva 0x64F560 --len 0x100   # тик симуля�
   `IDirect3DDevice9`: `+0x44` = `Present` (индекс 17), `+0xA8` = `EndScene`
   (индекс 42). Независимое подтверждение того же адреса — SDK:
   `Hw::GraphicDevice` в `ref/mgr-plugin-sdk/game/Hw.h` (рядом `Hw::Direct3D9`
-  на `+0x1B206D8`, как и в QWEN.md);
+  на `+0x1B206D8`, как и в AGENTS.md);
 * независимая сверка — SDK (`ref/mgr-plugin-sdk/shared/Events.h`):
   `OnPresent = 0xB9807A` (внутри пацера, сразу перед `Present`),
   `OnEndScene = 0x652651` (то самое место `call 0xB9BE20`), `OnUpdateEvent =

@@ -17,8 +17,10 @@ ureq = "3"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+[target.'cfg(windows)'.dependencies]
 # Bringing the game window to the foreground before a run: a script's own `restart` plays menu
-# keys through DirectInput, which the game only reads while it owns the focus.
+# keys through DirectInput, which the game only reads while it owns the focus. On Linux the same
+# job is done through the Wayland compositor (Hyprland `hyprctl`), so no Windows crate is linked.
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_UI_Input_KeyboardAndMouse",

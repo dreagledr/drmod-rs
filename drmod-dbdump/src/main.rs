@@ -17,11 +17,49 @@ fn usage() -> String {
     "Использование: dbdump <run_id> [--script [--pretty]] [--out DIR] [--db PATH]".to_string()
 }
 
-/// `%LOCALAPPDATA%\drmod\runs.db` — как в `init_db` мода.
+/// `%LOCALAPPDATA%\drmod\runs.db` on Windows — как в `init_db` мода. On Linux the mod runs under
+/// Proton, so the same file lives in the game's compatdata prefix; fall back to the XDG data dir
+/// when no prefix is found. `--db PATH` always wins.
 fn default_db_path() -> Result<PathBuf, String> {
-    match std::env::var("LOCALAPPDATA") {
-        Ok(v) => Ok(PathBuf::from(format!("{v}\\drmod\\runs.db"))),
-        Err(_) => Err("Переменная LOCALAPPDATA не найдена — укажите --db".to_string()),
+    #[cfg(windows)]
+    {
+        match std::env::var("LOCALAPPDATA") {
+            Ok(v) => Ok(PathBuf::from(format!("{v}\\drmod\\runs.db"))),
+            Err(_) => Err("Переменная LOCALAPPDATA не найдена — укажите --db".to_string()),
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+
+        if let Some(compat) = std::env::var_os("STEAM_COMPAT_DATA_PATH") {
+            let candidate = PathBuf::from(compat)
+                .join("pfx/drive_c/users/steamuser/AppData/Local/drmod/runs.db");
+            if candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+
+        if let Some(home) = &home {
+            for steam in [home.join(".local/share/Steam"), home.join(".steam/steam")] {
+                let candidate = steam
+                    .join("steamapps/compatdata/235460/pfx/drive_c/users/steamuser")
+                    .join("AppData/Local/drmod/runs.db");
+                if candidate.is_file() {
+                    return Ok(candidate);
+                }
+            }
+        }
+
+        if let Some(base) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+            return Ok(PathBuf::from(base).join("drmod").join("runs.db"));
+        }
+        if let Some(home) = home {
+            return Ok(home.join(".local/share/drmod/runs.db"));
+        }
+
+        Err("Не найден путь к runs.db (нет HOME/XDG_DATA_HOME) — укажите --db".to_string())
     }
 }
 

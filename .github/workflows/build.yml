@@ -3,13 +3,12 @@ name: Build
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 jobs:
-  build:
+  build-windows:
     name: Build (Windows)
     runs-on: windows-latest
-    permissions:
-      contents: write
 
     steps:
       - uses: actions/checkout@v6
@@ -25,7 +24,7 @@ jobs:
         shell: pwsh
         run: cargo xtask pack-editor --skip-cargo
 
-      - name: Build and package the TAS CLI
+      - name: Build and package the tools
         shell: pwsh
         run: cargo xtask build-tools
 
@@ -53,18 +52,98 @@ jobs:
           name: drmod-tas
           path: out/drmod-tas.zip
 
+      - name: Upload Windows tools archive
+        uses: actions/upload-artifact@v5
+        with:
+          name: drmod-tools
+          path: out/drmod-tools.zip
+
+  build-linux:
+    name: Build (Linux)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install toolchain and build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm pkg-config libxkbcommon-dev libwayland-dev libx11-dev libgtk-3-dev
+          rustup target add i686-pc-windows-msvc
+          cargo install --locked cargo-xwin
+
+      - name: Test native shared crates and CLI
+        run: cargo test -p drmod-cli -p drmod-script -p drmod-script-gen -p drmod-replay-types -p drmod-protocol
+
+      - name: Cross-build and package the mod
+        run: cargo xtask build
+
+      - name: Build and package the native TAS editor
+        run: cargo xtask pack-editor
+
+      - name: Build and package the native tools
+        run: cargo xtask build-tools
+
+      - name: Upload cross-built mod (Linux)
+        uses: actions/upload-artifact@v5
+        with:
+          name: drmod-rs-linux-cross
+          path: out/drmod-rs.zip
+
+      - name: Upload cross-built ASI (Linux)
+        uses: actions/upload-artifact@v5
+        with:
+          name: drmod-asi-linux-cross
+          path: out/drmod-asi.zip
+
+      - name: Upload Linux editor artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: drmod-tas-editor-linux
+          path: out/drmod-tas-editor-linux.zip
+
+      - name: Upload Linux CLI artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: drmod-tas-linux
+          path: out/drmod-tas-linux.zip
+
+      - name: Upload Linux tools archive
+        uses: actions/upload-artifact@v5
+        with:
+          name: drmod-tools-linux
+          path: out/drmod-tools-linux.zip
+
+  release:
+    name: Release
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v5
+        with:
+          path: dist
+          pattern: drmod-*
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/drmod-rs.zip
-            out/drmod-asi.zip
-            out/drmod-tas-editor.zip
-            out/drmod-tas.zip
+            dist/drmod-rs/drmod-rs.zip
+            dist/drmod-asi/drmod-asi.zip
+            dist/drmod-tas-editor/drmod-tas-editor.zip
+            dist/drmod-tas/drmod-tas.zip
+            dist/drmod-tools/drmod-tools.zip
+            dist/drmod-tas-editor-linux/drmod-tas-editor-linux.zip
+            dist/drmod-tas-linux/drmod-tas-linux.zip
+            dist/drmod-tools-linux/drmod-tools-linux.zip
 
   upload-s3:
     name: Upload to Yandex S3
-    needs: build
+    needs: build-windows
     runs-on: ubuntu-latest
     steps:
       - name: Download artifact

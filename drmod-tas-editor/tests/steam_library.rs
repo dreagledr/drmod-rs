@@ -19,7 +19,7 @@ use drmod_tas_editor::steam;
 fn temp() -> String {
     std::env::temp_dir()
         .to_string_lossy()
-        .trim_end_matches('\\')
+        .trim_end_matches(['\\', '/'])
         .to_owned()
 }
 
@@ -29,9 +29,10 @@ fn escaped(path: &str) -> String {
 }
 
 /// The temp directory with a trailing separator — for the unescape test, where one more separator
-/// has to survive the escape/unescape round trip.
+/// has to survive the escape/unescape round trip. Uses the platform's separator: on Linux a
+/// backslash is an ordinary filename character, not a directory separator.
 fn temp_with_separator() -> String {
-    format!("{}\\\\", temp())
+    format!("{}{}", temp(), std::path::MAIN_SEPARATOR)
 }
 
 #[test]
@@ -117,7 +118,7 @@ fn a_library_that_is_not_there_is_dropped() {
 fn a_path_is_unescaped_on_the_way_out() {
     // VDF writes a backslash as `\\`. Left that way the path is a folder that does not exist — and
     // would be silently dropped rather than reported, which is the failure that hides.
-    let wanted = format!("{}\\", temp());
+    let wanted = format!("{}{}", temp(), std::path::MAIN_SEPARATOR);
     let vdf = format!(
         "\"libraryfolders\"\n{{\n    \"0\"\n    {{\n        \"path\"\t\t\"{}\"\n    }}\n}}\n",
         escaped(&temp_with_separator())

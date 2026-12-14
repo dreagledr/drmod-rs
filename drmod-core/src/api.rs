@@ -1738,6 +1738,12 @@ fn api_thread(listener: TcpListener, state: Arc<Mutex<SharedState>>, stop: Arc<A
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
+                // Принятый сокет должен быть блокирующим: под Wine он наследует
+                // nonblocking от listener'а, и `read` в handle_connection до
+                // прихода запроса успевает вернуть WouldBlock — соединение
+                // закрывается без ответа (`Peer disconnected` в клиенте). На
+                // Windows это тоже защищает от гонки accept/первого read.
+                let _ = stream.set_nonblocking(false);
                 // Таймауты на сокете: клиент, который не читает ответ или не
                 // досылает тело, не может заблокировать поток навсегда.
                 let _ = stream.set_read_timeout(Some(IO_TIMEOUT));

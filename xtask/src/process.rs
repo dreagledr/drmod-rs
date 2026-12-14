@@ -9,6 +9,12 @@ use std::process::Command;
 
 use crate::{Error, Result};
 
+/// The host triple for native builds (tools, editor packaging).
+#[cfg(target_os = "windows")]
+pub const HOST_TARGET: &str = "x86_64-pc-windows-msvc";
+#[cfg(target_os = "linux")]
+pub const HOST_TARGET: &str = "x86_64-unknown-linux-gnu";
+
 /// Runs cargo in `dir` with `args`, inheriting the console so the build's own output is the log.
 ///
 /// `dir` is load-bearing rather than cosmetic: cargo resolves `.cargo/config.toml` from the working
@@ -16,6 +22,42 @@ use crate::{Error, Result};
 /// uses. Each call site says which directory it needs and why.
 pub fn cargo(dir: &Path, args: &[&str]) -> Result<()> {
     run(dir, "cargo", args)
+}
+
+/// Runs a cargo command that targets Windows. On a Windows host that is the native cargo/MSVC
+/// linker; on Linux it goes through `cargo-xwin` with the x86 CRT/SDK (`--xwin-arch x86`, which
+/// cargo-xwin does not enable by default) and clang-cl/lld-link.
+pub fn cargo_windows(dir: &Path, args: &[&str]) -> Result<()> {
+    if cfg!(target_os = "windows") {
+        return cargo(dir, args);
+    }
+
+    println!("    ({}) cargo xwin {}", dir.display(), args.join(" "));
+
+    let mut command = Command::new("cargo");
+    command.current_dir(dir).arg("xwin");
+    // `cargo xwin build --xwin-arch x86 <args after subcommand>` — keep the flag right after the
+    // cargo subcommand, the position cargo-xwin itself documents.
+    if let Some((subcommand, rest)) = args.split_first() {
+        command
+            .arg(subcommand)
+            .args(["--xwin-arch", "x86"])
+            .args(rest);
+    }
+
+    let status = command
+        .status()
+        .map_err(|error| Error::new(format!("cannot run cargo xwin: {error}")))?;
+
+    if status.success() {
+        return Ok(());
+    }
+
+    Err(Error::new(format!(
+        "`cargo xwin {}` failed ({status}) in {}",
+        args.join(" "),
+        dir.display()
+    )))
 }
 
 /// Runs a program in `dir`, failing with the exit status when it does not succeed.

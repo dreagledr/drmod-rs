@@ -33,7 +33,9 @@ serde_json = "1"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # The mod's HTTP API client — blocking, on a worker thread.
 ureq = "3"
-# The game's window (bringing it to the foreground) and Steam's own records of where the game is.
+[target.'cfg(windows)'.dependencies]
+# The game's window (bringing it to the foreground) and Steam's registry records. On Linux these
+# are replaced by Wayland/Hyprland IPC and Steam's home-directory layout respectively.
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Registry",

@@ -2,7 +2,7 @@
 
 A DirectX 9 renderer-hook library for building [Dear ImGui](https://github.com/ocornut/imgui)
 overlays, forked from [`hudhook`](https://github.com/veeenu/hudhook) for
-[drmod-rs](../QWEN.md).
+[drmod-rs](../AGENTS.md).
 
 ## Why a fork
 

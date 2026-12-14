@@ -28,7 +28,8 @@
 
 | Документ | О чём |
 |----------|-------|
-| [`QWEN.md`](QWEN.md) | Обзор проекта, архитектура, адреса памяти, заметки по фичам |
+| [`AGENTS.md`](AGENTS.md) | Обзор проекта, архитектура, адреса памяти, сборка/тесты, заметки для агентов |
+| [`docs/LINUX.md`](docs/LINUX.md) | Linux/Omarchy: сборка мода через cargo-xwin, установка в Proton-игру, нативные инструменты |
 | [`docs/API.md`](docs/API.md) | HTTP API (`127.0.0.1:5223`), механика ввода (в т.ч. меню) |
 | [`docs/HEADLESS.md`](docs/HEADLESS.md) | Headless-прогон: разбор главного цикла игры, снятие отрисовки без потери логики |
 | [`docs/PHASE.md`](docs/PHASE.md) | Фазы/подфазы, катсценное меню |
@@ -62,21 +63,25 @@ git clone --recurse-submodules https://github.com/dreagledr/drmod-rs.git
 ## Сборка
 
 ```bash
-cargo build --release
+cargo build --release   # кросс-платформенные крейты под архитектуру хоста
+cargo xtask build-mod   # мод (drmod_rs_lib.dll) и инжектор (drmod.exe) под i686 Windows
 ```
 
-Требуется Rust с таргетом `i686-pc-windows-msvc` (32-bit MSVC).
+Требуется Rust с таргетом `i686-pc-windows-msvc`.
+- **Windows:** нативный MSVC-линкер/Windows SDK; `cargo xtask build-mod` использует обычный cargo.
+- **Linux (Omarchy/Arch):** `sudo pacman -S --needed lld clang llvm`, `cargo install --locked cargo-xwin`,
+  `rustup target add i686-pc-windows-msvc`; `cargo xtask build-mod` сам вызывает
+  `cargo xwin build --xwin-arch x86 ...`. Подробнее — [`docs/LINUX.md`](docs/LINUX.md).
+- Установка в Proton-игру: `d3d9.dll` + `plugins/drmod_rs_lib.asi` в папку игры и launch option
+  `WINEDLLOVERRIDES="d3d9=n,b" %command%`.
 
 Корень — воркспейс: код мода (только библиотека) лежит в `drmod-core/`,
 инжектор-бинарник — в `drmod-injector/`, общие крейты — в
 `drmod-protocol/`, `drmod-replay-types/` и `drmod-script/`, сервер — в `drmod-server/`.
-По умолчанию корневая сборка собирает только i686-набор (`default-members`):
-x64-крейты `drmod-dbdump/`, `drmod-script-gen/`, `drmod-server/`, `drmod-cli/` — члены
-воркспейса, но не default-members (cargo читает `.cargo/config.toml` по cwd,
-поэтому иначе они кросс-компилировались бы под i686). Из корня они доступны
-через алиасы `cargo dbdump` / `cargo script-gen` / `cargo server` / `cargo cli` /
-`cargo editor` (каждый добавляет `--target x86_64-pc-windows-msvc`) или явный
-`--target`.
+`default-members` — кросс-платформенные крейты (server, cli, dbdump, script-gen, общие),
+они собираются под хост. Windows-only мод/инжектор/`drmod-hudhook` — тоже члены воркспейса,
+но собираются явно (`cargo xtask build-mod`). Из корня доступны алиасы
+`cargo dbdump` / `cargo script-gen` / `cargo server` / `cargo cli` / `cargo editor` (под хост).
 
 ## Сборка артефактов (`cargo xtask`)
 
@@ -86,9 +91,10 @@ x64-крейты `drmod-dbdump/`, `drmod-script-gen/`, `drmod-server/`, `drmod-c
 | Команда | Что делает |
 |---------|------------|
 | `cargo xtask build` | `out/drmod-rs.zip` (лаунчер) и `out/drmod-asi.zip` (ASI-набор с загрузчиком) |
-| `cargo xtask build-tools` | `out/dbdump.exe`, `out/drmod-tas.exe` (x64) и `out/dump-replay-input.exe` (i686); CLI ещё и архивом `out/drmod-tas.zip` |
-| `cargo xtask pack-editor` | `out/drmod-tas-editor/` и `out/drmod-tas-editor.zip` |
+| `cargo xtask build-mod` | только сборка мода/инжектора под i686 Windows |
+| `cargo xtask build-tools` | хост-инструменты: `dbdump`, `drmod-tas`, `dump-replay-input` в `out/`; CLI ещё и архивом `drmod-tas.zip` (Windows) / `drmod-tas-linux.zip` (Linux) |
+| `cargo xtask pack-editor` | `out/drmod-tas-editor/` и `out/drmod-tas-editor.zip` (Windows) / `drmod-tas-editor-linux.zip` (Linux) |
 | `cargo xtask test-api` | смок-тест HTTP API (нужна запущенная игра с инжектированным модом) |
 | `cargo xtask test-connect` | смок-тест сервера мультиплеера |
 
-Подробности и грабли — `QWEN.md`, §Build automation.
+Подробности и грабли — `AGENTS.md`.
