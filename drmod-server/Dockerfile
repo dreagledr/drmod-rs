@@ -1,6 +1,7 @@
 # ── Build stage ──
 FROM rust:1.97-bookworm AS builder
 WORKDIR /build
+RUN rustup target add x86_64-unknown-linux-musl
 COPY drmod-protocol/ drmod-protocol/
 COPY drmod-server/ drmod-server/
 
@@ -10,14 +11,12 @@ COPY drmod-server/ drmod-server/
 ARG MOD_VERSION=0.0.0
 RUN printf '[workspace]\nresolver = "3"\nmembers = ["drmod-protocol", "drmod-server"]\n\n[workspace.package]\nversion = "%s"\n' "$MOD_VERSION" > Cargo.toml
 
-# The workspace root above makes the target dir /build/target, not /build/drmod-server/target.
+# Static musl binary: the runtime stage needs no libc, shell, CA bundle or apt.
 ENV CARGO_TARGET_DIR=/build/target
-RUN cargo build --release --target x86_64-unknown-linux-gnu --manifest-path drmod-server/Cargo.toml
+RUN cargo build --release --target x86_64-unknown-linux-musl --manifest-path drmod-server/Cargo.toml
 
 # ── Runtime stage ──
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-COPY --from=builder /build/target/x86_64-unknown-linux-gnu/release/drmod-server .
+FROM scratch
+COPY --from=builder /build/target/x86_64-unknown-linux-musl/release/drmod-server /drmod-server
 EXPOSE 5222/tcp 5222/udp 8080/tcp
-CMD ["./drmod-server"]
+CMD ["/drmod-server"]
