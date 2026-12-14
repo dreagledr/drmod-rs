@@ -1,5 +1,6 @@
 services:
   server:
+    image: drmod-server:${MOD_VERSION:-latest}
     build:
       context: ..
       dockerfile: drmod-server/Dockerfile

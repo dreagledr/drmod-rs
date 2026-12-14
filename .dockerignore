@@ -1,5 +1,6 @@
 /target
 /out
+/drmod-server-image.tar.gz
 /vendor
 /mgr-plugin-sdk
 /MGR-RedTrainer
