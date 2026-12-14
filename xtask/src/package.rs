@@ -323,6 +323,20 @@ fn add_file(writer: &mut zip::ZipWriter<std::fs::File>, source: &Path, name: &st
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
 
+    // Keep the executable bit on Unix. Without it an extracted `drmod-tas-editor` is just an
+    // unknown binary to the file manager ("no application is set to open it") and `./drmod-tas-editor`
+    // fails with "Permission denied". The mod archives are unaffected — everything in them is data
+    // for Windows — but the Linux tools and editor are run straight from the unpacked archive.
+    #[cfg(unix)]
+    let options = {
+        use std::os::unix::fs::PermissionsExt;
+
+        match std::fs::metadata(source) {
+            Ok(metadata) => options.unix_permissions(metadata.permissions().mode() & 0o777),
+            Err(_) => options,
+        }
+    };
+
     writer
         .start_file(name, options)
         .map_err(|error| Error::new(format!("cannot add {name} to the archive: {error}")))?;
