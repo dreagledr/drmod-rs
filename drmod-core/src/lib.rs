@@ -738,7 +738,7 @@ impl ImguiRenderLoop for HelloHud {
 
         // Основной шрифт: Segoe UI Variable с поддержкой кириллицы
         fonts.add_font(&[FontSource::TtfData {
-            data: include_bytes!("C:/Windows/Fonts/SegUIVar.ttf"),
+            data: include_bytes!(env!("DRMOD_UI_FONT")),
             size_pixels: 16.0,
             config: Some(FontConfig {
                 glyph_ranges: FontGlyphRanges::cyrillic(),
